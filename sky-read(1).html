@@ -1,0 +1,675 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sky Read — forecast & field journal</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --ink:#1a2431; --ink-soft:#4b5666; --muted:#7b8492;
+    --paper:#eef0ec; --panel:#ffffff; --line:#dfe2dc; --line-soft:#e9ebe6;
+    --high:#6f9dc4; --mid:#8580b4; --low:#a3987f; --sun:#e08a2e; --radius:14px;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0}
+  body{
+    background:radial-gradient(120% 80% at 50% -10%, #f6f7f4 0%, var(--paper) 55%) fixed;
+    color:var(--ink); font-family:"IBM Plex Sans",system-ui,sans-serif; line-height:1.6;
+    -webkit-font-smoothing:antialiased; padding:clamp(16px,3.5vw,40px);
+  }
+  .wrap{max-width:940px;margin:0 auto}
+
+  .masthead{display:flex;justify-content:space-between;align-items:flex-end;gap:20px;flex-wrap:wrap;
+    border-bottom:1.5px solid var(--ink);padding-bottom:14px}
+  .brand h1{font-family:"Fraunces",serif;font-optical-sizing:auto;font-weight:600;
+    font-size:clamp(34px,6vw,52px);line-height:.95;letter-spacing:-.01em;margin:0}
+  .brand .sub{font-family:"IBM Plex Mono",monospace;font-size:11px;letter-spacing:.22em;
+    text-transform:uppercase;color:var(--muted);margin-top:8px}
+  .place-ctl{display:flex;flex-direction:column;align-items:flex-end;gap:6px}
+  .place-now{font-family:"IBM Plex Mono",monospace;font-size:12px;color:var(--ink-soft);text-align:right}
+  .search{display:flex;gap:6px}
+  .search input{font-family:inherit;font-size:14px;padding:7px 11px;border:1px solid var(--line);
+    border-radius:9px;background:var(--panel);color:var(--ink);width:170px;outline:none}
+  .search input:focus{border-color:var(--ink);box-shadow:0 0 0 3px rgba(26,36,49,.08)}
+  .search button{font-family:inherit;font-size:14px;font-weight:500;padding:7px 13px;
+    border:1px solid var(--ink);border-radius:9px;background:var(--ink);color:#fff;cursor:pointer}
+  .search button:hover{background:#2a3647}
+  .suggest{position:relative}
+  .suggest-list{position:absolute;right:0;top:calc(100% + 4px);z-index:30;background:var(--panel);
+    border:1px solid var(--line);border-radius:10px;box-shadow:0 12px 28px rgba(20,29,43,.14);
+    min-width:230px;overflow:hidden}
+  .suggest-list button{display:block;width:100%;text-align:left;background:none;border:none;
+    padding:9px 13px;font-size:13px;color:var(--ink);cursor:pointer;font-family:inherit}
+  .suggest-list button:hover{background:var(--line-soft)}
+
+  .tabs{display:flex;gap:4px;margin:20px 0 4px}
+  .tab{font-family:"IBM Plex Mono",monospace;font-size:11px;letter-spacing:.14em;text-transform:uppercase;
+    padding:9px 16px;border:1px solid var(--line);background:var(--panel);color:var(--muted);
+    border-radius:999px;cursor:pointer}
+  .tab[aria-selected="true"]{background:var(--ink);color:#fff;border-color:var(--ink)}
+
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:20px 22px}
+  .eyebrow{font-family:"IBM Plex Mono",monospace;font-size:10.5px;letter-spacing:.2em;
+    text-transform:uppercase;color:var(--muted);margin:0 0 12px}
+
+  /* forecast */
+  .grid{display:grid;grid-template-columns:1fr;gap:18px;margin-top:22px}
+  @media(min-width:720px){ .grid{grid-template-columns:1.15fr 1fr} }
+  .read h2{font-family:"Fraunces",serif;font-weight:500;font-size:clamp(21px,3.4vw,27px);
+    line-height:1.2;margin:0 0 10px;letter-spacing:-.01em}
+  .read p{margin:0;color:var(--ink-soft);font-size:15px}
+  .nowline{display:flex;align-items:baseline;gap:8px;margin-bottom:6px;font-family:"IBM Plex Mono",monospace}
+  .nowline .cover{font-size:40px;font-weight:500;line-height:1;color:var(--ink)}
+  .nowline .cvlabel{font-size:12px;color:var(--muted);letter-spacing:.04em}
+  .column-card{display:flex;flex-direction:column}
+  .sky{position:relative;flex:1;min-height:300px;border-radius:10px;overflow:hidden;border:1px solid var(--line);
+    background:linear-gradient(180deg,#0f1725 0%,#1f3350 34%,#3f5f82 62%,#7d9bbd 86%,#b9c6d0 100%)}
+  .layer{position:absolute;left:0;right:0;display:flex;align-items:center}
+  .layer .band{position:absolute;inset:0}
+  .puffs{position:absolute;inset:0;overflow:hidden}
+  .puff{position:absolute;border-radius:50%;filter:blur(6px);background:#fff}
+  .layer .tag{position:relative;z-index:2;margin-left:12px;font-family:"IBM Plex Mono",monospace;
+    font-size:10.5px;letter-spacing:.04em;color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.55)}
+  .layer .tag b{font-weight:500;display:block;font-size:12px}
+  .layer .tag .alt{opacity:.72;font-size:10px}
+  .layer .pct{position:absolute;right:12px;z-index:2;font-family:"IBM Plex Mono",monospace;
+    font-size:13px;color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.55)}
+  .horizon{position:absolute;left:0;right:0;bottom:0;height:34px;border-top:1px solid rgba(255,255,255,.14);
+    background:linear-gradient(180deg, rgba(23,32,20,.05), #2a2f24)}
+  .celestial{position:absolute;z-index:3;width:26px;height:26px;border-radius:50%;transition:all .6s ease}
+  .divider-lbl{position:absolute;right:12px;font-family:"IBM Plex Mono",monospace;font-size:9px;
+    letter-spacing:.14em;color:rgba(255,255,255,.5);text-transform:uppercase}
+  .chips{display:grid;grid-template-columns:repeat(2,1fr);gap:12px;margin-top:18px}
+  @media(min-width:480px){ .chips{grid-template-columns:repeat(4,1fr)} }
+  .chip{border:1px solid var(--line);border-radius:12px;padding:13px 14px;background:var(--panel)}
+  .chip .k{font-family:"IBM Plex Mono",monospace;font-size:9.5px;letter-spacing:.16em;
+    text-transform:uppercase;color:var(--muted);margin-bottom:7px}
+  .chip .v{font-family:"Fraunces",serif;font-size:19px;font-weight:500;line-height:1.05}
+  .chip .d{font-size:11.5px;color:var(--ink-soft);margin-top:4px;line-height:1.4}
+  .dot{display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:6px;vertical-align:1px}
+  .ribbon-card{margin-top:18px}
+  .ribbon{width:100%;display:block}
+  .ribbon-legend{display:flex;gap:16px;flex-wrap:wrap;margin-top:12px;font-family:"IBM Plex Mono",monospace;
+    font-size:11px;color:var(--ink-soft)}
+  .ribbon-legend span{display:inline-flex;align-items:center}
+  .sw{width:22px;height:9px;border-radius:2px;margin-right:7px;display:inline-block}
+
+  /* journal */
+  .jbar{display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap;margin-top:22px}
+  .jsearch{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+  .jsearch input{font-family:inherit;font-size:13px;padding:8px 12px;border:1px solid var(--line);
+    border-radius:9px;background:var(--panel);width:180px;outline:none}
+  .jsearch input:focus{border-color:var(--ink);box-shadow:0 0 0 3px rgba(26,36,49,.08)}
+  .addbtn{font-family:inherit;font-size:14px;font-weight:600;padding:9px 18px;border:none;border-radius:10px;
+    background:var(--sun);color:#3a2405;cursor:pointer}
+  .addbtn:hover{background:#eda03f}
+  .ghostbtn{font-family:inherit;font-size:12px;padding:8px 12px;border:1px solid var(--line);border-radius:9px;
+    background:var(--panel);color:var(--ink-soft);cursor:pointer}
+  .ghostbtn:hover{border-color:var(--ink);color:var(--ink)}
+  .filter-note{font-family:"IBM Plex Mono",monospace;font-size:11px;color:var(--muted)}
+  .filter-note a{color:var(--sun);cursor:pointer;text-decoration:underline}
+
+  .atlas{margin-top:18px}
+  .etage{margin-bottom:14px}
+  .etage h3{font-family:"IBM Plex Mono",monospace;font-size:10px;letter-spacing:.18em;text-transform:uppercase;
+    color:var(--muted);margin:0 0 8px;display:flex;justify-content:space-between}
+  .genus-row{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:8px}
+  .genus-tile{border:1px solid var(--line);border-radius:11px;overflow:hidden;background:var(--panel);
+    cursor:pointer;position:relative;text-align:left;padding:0;font-family:inherit}
+  .genus-tile .thumb{height:56px;background:#eceee9 center/cover no-repeat;display:block}
+  .genus-tile .gmeta{padding:8px 10px}
+  .genus-tile .gname{font-size:12.5px;font-weight:600}
+  .genus-tile .gdesc{font-size:10.5px;color:var(--muted);line-height:1.35;margin-top:2px;
+    display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+  .genus-tile .count{position:absolute;top:6px;right:6px;background:var(--ink);color:#fff;
+    font-family:"IBM Plex Mono",monospace;font-size:10px;padding:1px 7px;border-radius:999px}
+  .genus-tile.empty{opacity:.5}
+  .genus-tile[aria-pressed="true"]{border-color:var(--sun);box-shadow:0 0 0 2px rgba(224,138,46,.3)}
+
+  .gallery{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px;margin-top:16px}
+  .gcard{border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--panel);cursor:pointer}
+  .gcard img{width:100%;height:130px;object-fit:cover;display:block;background:#eceee9}
+  .gcard .cap{padding:9px 11px}
+  .gcard .cap .g{font-size:12.5px;font-weight:600}
+  .gcard .cap .m{font-family:"IBM Plex Mono",monospace;font-size:10px;color:var(--muted);margin-top:3px}
+  .empty-state{border:1px dashed var(--line);border-radius:12px;padding:34px 20px;text-align:center;
+    color:var(--muted);margin-top:16px}
+  .empty-state b{color:var(--ink-soft);font-weight:500}
+
+  /* modal */
+  .overlay{position:fixed;inset:0;background:rgba(20,29,43,.5);display:flex;align-items:center;
+    justify-content:center;z-index:100;padding:18px}
+  .modal{background:var(--panel);border-radius:16px;max-width:520px;width:100%;max-height:92vh;
+    overflow:auto;padding:22px 24px}
+  .modal h2{font-family:"Fraunces",serif;font-weight:500;font-size:22px;margin:0 0 4px}
+  .modal .close{float:right;background:none;border:none;font-size:22px;cursor:pointer;color:var(--muted);line-height:1}
+  .field{margin-top:16px}
+  .field label{display:block;font-family:"IBM Plex Mono",monospace;font-size:10px;letter-spacing:.14em;
+    text-transform:uppercase;color:var(--muted);margin-bottom:7px}
+  .dropzone{border:1.5px dashed var(--line);border-radius:12px;min-height:150px;display:flex;
+    align-items:center;justify-content:center;color:var(--muted);font-size:13px;text-align:center;
+    cursor:pointer;overflow:hidden;position:relative}
+  .dropzone img{width:100%;max-height:260px;object-fit:cover}
+  .genus-pick{display:flex;flex-wrap:wrap;gap:6px}
+  .gp{font-family:inherit;font-size:12px;padding:6px 11px;border:1px solid var(--line);border-radius:999px;
+    background:var(--panel);cursor:pointer;color:var(--ink-soft)}
+  .gp[aria-pressed="true"]{background:var(--ink);color:#fff;border-color:var(--ink)}
+  .gp.suggested{border-color:var(--sun);color:var(--sun)}
+  .gp.suggested[aria-pressed="true"]{background:var(--sun);color:#3a2405;border-color:var(--sun)}
+  textarea{width:100%;font-family:inherit;font-size:14px;padding:10px 12px;border:1px solid var(--line);
+    border-radius:10px;resize:vertical;min-height:64px;outline:none}
+  textarea:focus{border-color:var(--ink);box-shadow:0 0 0 3px rgba(26,36,49,.08)}
+  .cond-preview{font-family:"IBM Plex Mono",monospace;font-size:11.5px;color:var(--ink-soft);
+    background:var(--line-soft);border-radius:10px;padding:11px 13px;line-height:1.7}
+  .savebtn{margin-top:20px;width:100%;font-family:inherit;font-size:15px;font-weight:600;padding:12px;
+    border:none;border-radius:11px;background:var(--ink);color:#fff;cursor:pointer}
+  .savebtn:disabled{background:#b9bdc4;cursor:not-allowed}
+  .detail-img{width:100%;max-height:360px;object-fit:cover;border-radius:12px}
+  .detail-row{display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--line-soft);
+    font-size:13px}
+  .detail-row span:first-child{color:var(--muted)}
+  .delbtn{margin-top:16px;background:none;border:1px solid var(--line);color:#a4402f;font-family:inherit;
+    font-size:12px;padding:7px 13px;border-radius:9px;cursor:pointer}
+
+  .banner{font-family:"IBM Plex Mono",monospace;font-size:11px;color:#8a5a12;background:#fbf1df;
+    border:1px solid #f0dcb4;border-radius:9px;padding:8px 12px;margin-top:16px}
+  .foot{margin-top:24px;font-family:"IBM Plex Mono",monospace;font-size:10.5px;color:var(--muted);
+    letter-spacing:.03em;text-align:center;line-height:1.7}
+  .loading,.error{padding:40px 10px;text-align:center;color:var(--muted);font-family:"IBM Plex Mono",monospace;
+    font-size:13px;letter-spacing:.04em}
+  .error{color:#a4402f}
+  .pulse{animation:pulse 1.4s ease-in-out infinite}
+  @keyframes pulse{0%,100%{opacity:.4}50%{opacity:.9}}
+  [hidden]{display:none !important}
+  @media (prefers-reduced-motion: reduce){ .celestial{transition:none}.pulse{animation:none} }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="masthead">
+    <div class="brand"><h1>Sky Read</h1><div class="sub" id="placeName">— locating —</div></div>
+    <div class="place-ctl">
+      <div class="place-now" id="localNow"></div>
+      <div class="suggest">
+        <div class="search">
+          <input id="q" type="text" placeholder="Search a place" aria-label="Search a place" autocomplete="off">
+          <button id="go">Set</button>
+        </div>
+        <div id="suggestList"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="tabs" role="tablist">
+    <button class="tab" id="tab-forecast" role="tab" aria-selected="true">Forecast</button>
+    <button class="tab" id="tab-journal" role="tab" aria-selected="false">Field notes</button>
+  </div>
+
+  <div id="view-forecast">
+    <div id="stage"><div class="loading pulse">Reading the atmosphere…</div></div>
+  </div>
+
+  <div id="view-journal" hidden>
+    <div class="jbar">
+      <div class="jsearch">
+        <input id="jq" type="text" placeholder="Search your notes" aria-label="Search notes">
+        <span class="filter-note" id="filterNote"></span>
+      </div>
+      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+        <button class="ghostbtn" id="exportBtn">Back up</button>
+        <button class="ghostbtn" id="importBtn">Restore</button>
+        <input id="importFile" type="file" accept="application/json,.json" hidden>
+        <button class="addbtn" id="addBtn">＋ Add sighting</button>
+      </div>
+    </div>
+    <div id="storeBanner"></div>
+    <div class="atlas card" style="margin-top:16px">
+      <p class="eyebrow">Your cloud atlas · the ten genera</p>
+      <div id="atlasMount"></div>
+    </div>
+    <div id="galleryMount"></div>
+  </div>
+
+  <div class="foot">
+    Live data · Open-Meteo &nbsp;·&nbsp; genus + sunset calls are heuristic reads of the numbers<br>
+    Photos are resized in your browser and stored locally to this tool. Nothing is uploaded anywhere.
+  </div>
+</div>
+<div id="modalMount"></div>
+
+<script>
+const PORTLAND={name:"Portland",admin1:"Oregon",country:"United States",latitude:45.5152,longitude:-122.6784};
+const $=s=>document.querySelector(s);
+let currentLoc=PORTLAND, currentOffset=0;
+
+/* ---------- genus reference ---------- */
+const GENERA={
+  High:{alt:"5–13 km",items:[
+    ["Cirrus","wispy ice strands; fair, but change may follow"],
+    ["Cirrocumulus","rippled 'mackerel sky' of tiny cells"],
+    ["Cirrostratus","milky ice veil that haloes the sun"]]},
+  Middle:{alt:"2–7 km",items:[
+    ["Altocumulus","mid-level cotton rolls and patches"],
+    ["Altostratus","grey sheet; sun like frosted glass"]]},
+  Low:{alt:"0–2 km",items:[
+    ["Stratus","low uniform grey, a lifted fog"],
+    ["Stratocumulus","lumpy low deck with gaps of sky"],
+    ["Nimbostratus","thick, featureless rain layer"]]},
+  Vertical:{alt:"0–12 km",items:[
+    ["Cumulus","flat-based fair-weather heaps"],
+    ["Cumulonimbus","the storm tower, anvil-topped"]]}
+};
+const GENUS_DESC={};
+Object.values(GENERA).forEach(e=>e.items.forEach(([n,d])=>GENUS_DESC[n]=d));
+const ALL_GENERA=Object.keys(GENUS_DESC);
+
+/* ---------- time & fetch ---------- */
+function fmtLocalNow(off){const loc=new Date(Date.now()+off*1000);const d=["Sun","Mon","Tue","Wed","Thu","Fri","Sat"];
+  const h=loc.getUTCHours(),m=loc.getUTCMinutes(),hh=((h+11)%12)+1,ap=h<12?"am":"pm";
+  return `${d[loc.getUTCDay()]} ${hh}:${String(m).padStart(2,"0")}${ap} local`;}
+function locHourStr(off){const loc=new Date(Date.now()+off*1000);const p=n=>String(n).padStart(2,"0");
+  return `${loc.getUTCFullYear()}-${p(loc.getUTCMonth()+1)}-${p(loc.getUTCDate())}T${p(loc.getUTCHours())}`;}
+async function geocode(name){const u=`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(name)}&count=5&language=en&format=json`;
+  const r=await fetch(u);const j=await r.json();return j.results||[];}
+async function getForecast(loc){
+  const hourly=["temperature_2m","dew_point_2m","cloud_cover","cloud_cover_low","cloud_cover_mid",
+    "cloud_cover_high","precipitation_probability","precipitation","weather_code","cape","visibility","wind_speed_10m"].join(",");
+  const u=`https://api.open-meteo.com/v1/forecast?latitude=${loc.latitude}&longitude=${loc.longitude}`
+    +`&hourly=${hourly}&daily=sunrise,sunset&timezone=auto&forecast_days=3`;
+  const r=await fetch(u); if(!r.ok) throw new Error("fetch failed"); return r.json();
+}
+function currentIndex(data){const key=locHourStr(data.utc_offset_seconds);
+  let i=data.hourly.time.findIndex(t=>t.startsWith(key));return i<0?0:i;}
+function condFrom(data){
+  const H=data.hourly,i=currentIndex(data);
+  const c={tot:H.cloud_cover[i],low:H.cloud_cover_low[i],mid:H.cloud_cover_mid[i],hi:H.cloud_cover_high[i],
+    temp:H.temperature_2m[i],dew:H.dew_point_2m[i],cape:H.cape?H.cape[i]:0,
+    vis:H.visibility?H.visibility[i]:null,pp:H.precipitation_probability?H.precipitation_probability[i]:0,
+    wind:H.wind_speed_10m?H.wind_speed_10m[i]:null};
+  c.spread=+(c.temp-c.dew).toFixed(1);return c;
+}
+
+/* ---------- interpretation ---------- */
+function coverWord(c){return c<10?"clear":c<30?"mostly clear":c<60?"partly cloudy":c<85?"mostly cloudy":"overcast";}
+function genusLow(c,s,cape){if(c<8)return null;if(s<3&&c>75)return"fog / low stratus";
+  if(cape>800&&c>25)return"cumulus, building";if(c>80)return"stratus, overcast deck";return"stratocumulus";}
+function genusMid(c,cape){if(c<8)return null;if(cape>900&&c>25)return"altocumulus, unsettled";return"altocumulus / altostratus";}
+function genusHigh(c){if(c<8)return null;if(c>70)return"cirrostratus veil";return"cirrus wisps";}
+function suggestGenus(c){
+  if(c.cape>1800&&c.low>40)return"Cumulonimbus";
+  if(c.pp>60&&c.low>80)return"Nimbostratus";
+  const dom=Math.max(c.low,c.mid,c.hi);
+  if(dom===c.hi&&c.hi>=10)return c.hi>65?"Cirrostratus":(c.hi<35?"Cirrus":"Cirrocumulus");
+  if(dom===c.mid&&c.mid>=10)return c.mid>60?"Altostratus":"Altocumulus";
+  if(c.low>=10){if(c.cape>700)return"Cumulus";if(c.spread<3&&c.low>75)return"Stratus";return"Stratocumulus";}
+  return"Cumulus";
+}
+function sunsetScore(hi,mid,low,precip){const hm=Math.max(hi,mid);
+  const cat=hm<=50?hm*2:(100-hm)*2;const lp=low>55?(low-55)*1.7:0;const pp=(precip||0)*0.45;
+  return Math.max(0,Math.min(100,Math.round(cat-lp-pp)));}
+function scoreWord(s){return s>=65?["excellent","#e08a2e"]:s>=42?["promising","#c98a3c"]:s>=22?["muted","#8a8676"]:["unlikely","#8891a0"];}
+function sunsetIndexOf(data){const H=data.hourly,i=currentIndex(data);
+  if(!data.daily||!data.daily.sunset)return -1;
+  for(const iso of data.daily.sunset){const idx=H.time.findIndex(t=>t.startsWith(iso.slice(0,13)));if(idx>=i)return idx;}return -1;}
+
+function buildNarrative(data){
+  const H=data.hourly,i=currentIndex(data),now=condFrom(data),sunIdx=sunsetIndexOf(data);
+  const later=k=>H.cloud_cover[i+k]!=null?H.cloud_cover[i+k]:now.tot;
+  const in6=later(6),in12=later(12);let s=[];
+  const dom=Math.max(now.low,now.mid,now.hi);
+  let domName=dom===now.hi&&now.hi>=8?genusHigh(now.hi):dom===now.mid&&now.mid>=8?genusMid(now.mid,now.cape):genusLow(now.low,now.spread,now.cape);
+  s.push(now.tot<10?"The sky overhead is essentially clear.":`Right now it's ${coverWord(now.tot)}${domName?`, the sky mostly ${domName.split(",")[0]}`:""}.`);
+  const d6=in6-now.tot;
+  if(Math.abs(d6)>=18)s.push(d6>0?`Cloud thickens over the next several hours (toward ${Math.round(in6)}% cover).`:`It thins through the next several hours (down toward ${Math.round(in6)}% cover).`);
+  else if(Math.abs(in12-now.tot)>=22)s.push(in12>now.tot?"Later in the day it clouds over.":"Skies open up later in the day.");
+  else s.push("Little overall change through the day — the same character holds.");
+  if(now.spread<2.5&&now.low>65)s.push("Air near the ground is close to saturation, so fog or a low grey deck is likely near dawn.");
+  const capeMax=Math.max(...H.cape.slice(i,i+14).filter(x=>x!=null));
+  if(capeMax>1000)s.push("There's real instability aloft — watch for towering cumulus building through the afternoon, maybe a storm.");
+  const ppMax=Math.max(...(H.precipitation_probability||[]).slice(i,i+12).map(x=>x||0));
+  if(ppMax>=55)s.push(`Rain is on the table (peaking near ${ppMax}% chance).`);
+  if(sunIdx>=0){const sc=sunsetScore(H.cloud_cover_high[sunIdx],H.cloud_cover_mid[sunIdx],H.cloud_cover_low[sunIdx],H.precipitation_probability?H.precipitation_probability[sunIdx]:0);
+    if(sc>=65)s.push("Come sunset, there's high cloud poised to catch the last light — good odds for colour.");
+    else if(sc>=42)s.push("Sunset could show some colour if the high cloud cooperates.");
+    else if(H.cloud_cover_low[sunIdx]>75)s.push("A thick low deck looks set to smother the sunset.");}
+  return s.join(" ");
+}
+
+/* ---------- forecast render ---------- */
+function renderForecast(data){
+  const H=data.hourly,i=currentIndex(data),cur=condFrom(data),sunIdx=sunsetIndexOf(data);
+  const gLow=genusLow(cur.low,cur.spread,cur.cape),gMid=genusMid(cur.mid,cur.cape),gHigh=genusHigh(cur.hi);
+  const fog=cur.spread<1.5&&cur.low>60?["High","#8a8676"]:cur.spread<3&&cur.low>50?["Moderate","#a3987f"]:["Low","#8891a0"];
+  const sc=sunIdx>=0?sunsetScore(H.cloud_cover_high[sunIdx],H.cloud_cover_mid[sunIdx],H.cloud_cover_low[sunIdx],H.precipitation_probability?H.precipitation_probability[sunIdx]:0):null;
+  const scW=sc!=null?scoreWord(sc):["—","#8891a0"];
+  const conv=cur.cape>1500?["Storm-capable","#a4402f"]:cur.cape>800?["Cumulus","#a3987f"]:["Stable","#8891a0"];
+  const genusList=[gHigh&&"cirrus",gMid&&"alto",gLow&&gLow.split(" ")[0]].filter(Boolean);
+  const genusTxt=genusList.length?genusList.join(" · "):"clear";
+  const narrative=buildNarrative(data);
+
+  function layerHTML(top,h,cover,color,name,alt,genus){
+    const op=cover/100,n=Math.round(cover/16);let puffs="";
+    for(let p=0;p<n;p++){const w=18+Math.random()*34,t=10+Math.random()*62,l=Math.random()*82;
+      puffs+=`<div class="puff" style="width:${w}px;height:${w*0.6}px;left:${l}%;top:${t}%;opacity:${0.28+op*0.55}"></div>`;}
+    return `<div class="layer" style="top:${top}%;height:${h}%">
+      <div class="band" style="background:${color};opacity:${0.06+op*0.30}"></div>
+      <div class="puffs">${puffs}</div>
+      <div class="tag"><b>${genus||name}</b><span class="alt">${alt}</span></div>
+      <div class="pct">${Math.round(cover)}%</div></div>`;
+  }
+  const loc=new Date(Date.now()+data.utc_offset_seconds*1000);
+  const frac=(loc.getUTCHours()*60+loc.getUTCMinutes())/1440,isDay=frac>0.27&&frac<0.80;
+  const cx=12+frac*76,cy=isDay?(58-Math.sin((frac-0.27)/0.53*Math.PI)*40):6;
+  const cel=isDay?`left:${cx}%;top:${cy}%;background:radial-gradient(circle,#fff6dd,#ffce6b);box-shadow:0 0 22px 6px rgba(255,220,150,.55)`
+    :`left:${cx}%;top:6%;background:radial-gradient(circle,#eef3ff,#c3cfe6);box-shadow:0 0 16px 3px rgba(200,215,245,.5)`;
+
+  $("#stage").innerHTML=`
+   <div class="grid">
+    <div class="card read">
+      <p class="eyebrow">The read · next 12 hours</p>
+      <div class="nowline"><span class="cover">${Math.round(cur.tot)}%</span>
+        <span class="cvlabel">cloud cover · ${coverWord(cur.tot)}</span></div>
+      <h2>${narrative.split(". ")[0]}.</h2><p>${narrative.split(". ").slice(1).join(". ")}</p>
+    </div>
+    <div class="card column-card">
+      <p class="eyebrow">Your sky, in section</p>
+      <div class="sky">
+        <div class="divider-lbl" style="top:2%">12 km</div>
+        ${layerHTML(4,34,cur.hi,'#bcd4ea','High','6–12 km · ice',gHigh)}
+        <div class="divider-lbl" style="top:38%">6 km</div>
+        ${layerHTML(38,30,cur.mid,'#c3c0e0','Middle','2–6 km',gMid)}
+        <div class="divider-lbl" style="top:68%">2 km</div>
+        ${layerHTML(68,26,cur.low,'#ded4be','Low','0–2 km',gLow)}
+        <div class="celestial" style="${cel}"></div><div class="horizon"></div>
+      </div>
+    </div>
+   </div>
+   <div class="chips">
+     <div class="chip"><div class="k">Fog / low deck</div><div class="v"><span class="dot" style="background:${fog[1]}"></span>${fog[0]}</div><div class="d">spread ${cur.spread}°C (temp − dew)</div></div>
+     <div class="chip"><div class="k">Sunset odds</div><div class="v"><span class="dot" style="background:${scW[1]}"></span>${scW[0]}</div><div class="d">${sc!=null?`score ${sc}/100`:"—"}</div></div>
+     <div class="chip"><div class="k">Convection</div><div class="v"><span class="dot" style="background:${conv[1]}"></span>${conv[0]}</div><div class="d">CAPE ${Math.round(cur.cape)} J/kg</div></div>
+     <div class="chip"><div class="k">Likely genus</div><div class="v" style="font-size:15px;line-height:1.25">${genusTxt}</div><div class="d">${cur.vis!=null?`visibility ${(cur.vis/1000).toFixed(0)} km`:""}</div></div>
+   </div>
+   <div class="card ribbon-card"><p class="eyebrow">Next 24 hours · cloud by altitude</p>
+     <div id="ribbonMount"></div>
+     <div class="ribbon-legend">
+       <span><i class="sw" style="background:#6f9dc4"></i>High</span>
+       <span><i class="sw" style="background:#8580b4"></i>Middle</span>
+       <span><i class="sw" style="background:#a3987f"></i>Low</span>
+       <span><i class="sw" style="background:#e08a2e;width:9px;border-radius:50%"></i>Sun up / down</span>
+     </div></div>`;
+  drawRibbon(data);
+}
+function drawRibbon(data){
+  const H=data.hourly,i=currentIndex(data),daily=data.daily;
+  const N=24,W=860,rowH=30,gap=6,padL=44,padT=22,padB=26,colW=(W-padL-8)/N;
+  const rows=[["cloud_cover_high",[111,157,196],"High"],["cloud_cover_mid",[133,128,180],"Mid"],["cloud_cover_low",[163,152,127],"Low"]];
+  const Ht=padT+rows.length*(rowH+gap)+padB;
+  let s=`<svg class="ribbon" viewBox="0 0 ${W} ${Ht}" preserveAspectRatio="xMidYMid meet" role="img" aria-label="24-hour cloud cover by altitude">`;
+  for(let h=0;h<=N;h+=3){const x=padL+h*colW,idx=i+h;let lbl="";
+    if(H.time[idx]){const hr=+H.time[idx].slice(11,13),hh=((hr+11)%12)+1;lbl=`${hh}${hr<12?"a":"p"}`;}
+    s+=`<line x1="${x}" y1="${padT-6}" x2="${x}" y2="${padT+rows.length*(rowH+gap)-gap}" stroke="#e6e8e3"/>`;
+    s+=`<text x="${x}" y="${Ht-9}" font-family="IBM Plex Mono,monospace" font-size="10" fill="#7b8492" text-anchor="middle">${lbl}</text>`;}
+  rows.forEach((row,r)=>{const y=padT+r*(rowH+gap);
+    s+=`<text x="${padL-10}" y="${y+rowH/2+3}" font-family="IBM Plex Mono,monospace" font-size="10" fill="#7b8492" text-anchor="end">${row[2]}</text>`;
+    for(let h=0;h<N;h++){const c=H[row[0]][i+h];if(c==null)continue;const x=padL+h*colW,op=(0.10+(c/100)*0.85).toFixed(2);
+      s+=`<rect x="${x+0.5}" y="${y}" width="${colW-1}" height="${rowH}" rx="2" fill="rgb(${row[1][0]},${row[1][1]},${row[1][2]})" opacity="${op}"/>`;}});
+  s+=`<line x1="${padL}" y1="${padT-10}" x2="${padL}" y2="${padT+rows.length*(rowH+gap)-gap}" stroke="#1a2431" stroke-width="1.5"/>`;
+  s+=`<text x="${padL}" y="${padT-13}" font-family="IBM Plex Mono,monospace" font-size="9" fill="#1a2431" text-anchor="middle" letter-spacing="1">NOW</text>`;
+  ["sunrise","sunset"].forEach(kind=>{(daily[kind]||[]).forEach(iso=>{const idx=H.time.findIndex(t=>t.startsWith(iso.slice(0,13))),h=idx-i;
+    if(h>=0&&h<=N){const mm=+iso.slice(14,16),x=padL+(h+mm/60)*colW;
+      s+=`<circle cx="${x}" cy="${padT+rows.length*(rowH+gap)-gap+2}" r="4" fill="#e08a2e"/>`;
+      s+=`<text x="${x}" y="${padT-13}" font-family="IBM Plex Mono,monospace" font-size="9" fill="#c47f2c" text-anchor="middle">${kind==="sunrise"?"↑":"↓"}</text>`;}});});
+  s+=`</svg>`;document.getElementById("ribbonMount").innerHTML=s;
+}
+
+/* ---------- storage (persists in a normal browser via IndexedDB) ---------- */
+const HAS_STORE=(typeof window!=="undefined"&&window.storage&&typeof window.storage.set==="function");
+const mem=new Map();
+function idbOpen(){return new Promise((res,rej)=>{const r=indexedDB.open("skyread",1);
+  r.onupgradeneeded=()=>{const db=r.result;if(!db.objectStoreNames.contains("entries"))db.createObjectStore("entries",{keyPath:"id"});};
+  r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error);});}
+const store={
+  mode:"memory",_db:null,
+  async init(){
+    if(HAS_STORE){this.mode="claude";return;}
+    if(typeof indexedDB!=="undefined"){try{this._db=await idbOpen();this.mode="idb";
+      if(navigator.storage&&navigator.storage.persist){try{await navigator.storage.persist();}catch(e){}}
+      return;}catch(e){}}
+    this.mode="memory";
+  },
+  async all(){
+    if(this.mode==="claude"){try{const r=await window.storage.list("entry:");const keys=(r&&r.keys)||[];const out=[];
+      for(const k of keys){const g=await window.storage.get(k);if(g)out.push(JSON.parse(g.value));}return out;}catch(e){return[];}}
+    if(this.mode==="idb"){return new Promise((res,rej)=>{const tx=this._db.transaction("entries","readonly");
+      const rq=tx.objectStore("entries").getAll();rq.onsuccess=()=>res(rq.result||[]);rq.onerror=()=>rej(rq.error);});}
+    return[...mem.values()];
+  },
+  async put(e){
+    if(this.mode==="claude"){try{await window.storage.set("entry:"+e.id,JSON.stringify(e));return;}catch(err){}}
+    if(this.mode==="idb"){return new Promise((res,rej)=>{const tx=this._db.transaction("entries","readwrite");
+      tx.objectStore("entries").put(e);tx.oncomplete=()=>res();tx.onerror=()=>rej(tx.error);});}
+    mem.set(e.id,e);
+  },
+  async del(id){
+    if(this.mode==="claude"){try{await window.storage.delete("entry:"+id);return;}catch(err){}}
+    if(this.mode==="idb"){return new Promise((res,rej)=>{const tx=this._db.transaction("entries","readwrite");
+      tx.objectStore("entries").delete(id);tx.oncomplete=()=>res();tx.onerror=()=>rej(tx.error);});}
+    mem.delete(id);
+  }
+};
+let entries=[];
+async function loadEntries(){const out=await store.all();out.sort((a,b)=>b.id-a.id);entries=out;}
+
+/* ---------- image ---------- */
+function resizeImage(file,maxDim=1200,quality=0.72){
+  return new Promise((res,rej)=>{const img=new Image(),url=URL.createObjectURL(file);
+    img.onload=()=>{let w=img.width,h=img.height;const sc=Math.min(1,maxDim/Math.max(w,h));
+      const c=document.createElement("canvas");c.width=Math.round(w*sc);c.height=Math.round(h*sc);
+      c.getContext("2d").drawImage(img,0,0,c.width,c.height);URL.revokeObjectURL(url);
+      let q=quality,data=c.toDataURL("image/jpeg",q);
+      while(data.length>3500000&&q>0.4){q-=0.1;data=c.toDataURL("image/jpeg",q);}res(data);};
+    img.onerror=()=>{URL.revokeObjectURL(url);rej(new Error("image load failed"));};img.src=url;});
+}
+
+/* ---------- journal render ---------- */
+let filterGenus=null, query="";
+function renderJournal(){
+  renderAtlas();renderGallery();
+  const note=$("#filterNote");
+  if(filterGenus)note.innerHTML=`showing ${filterGenus} · <a id="clearFilter">clear</a>`;
+  else note.textContent=entries.length?`${entries.length} sighting${entries.length>1?"s":""} logged`:"";
+  const cf=$("#clearFilter");if(cf)cf.onclick=()=>{filterGenus=null;renderJournal();};
+  $("#storeBanner").innerHTML = store.mode==="memory"
+    ? `<div class="banner">This browser blocked local storage (often the case for a file opened directly in Safari, or in private/incognito mode). Sightings will only last while this tab stays open. Opening in Chrome or Firefox — or hosting the file — will let it save. Use “Back up” to keep a copy regardless.</div>`
+    : "";
+}
+function latestThumbFor(genus){const e=entries.find(x=>x.genus===genus);return e?e.img:null;}
+function renderAtlas(){
+  let html="";
+  for(const[etage,data] of Object.entries(GENERA)){
+    html+=`<div class="etage"><h3><span>${etage}</span><span>${data.alt}</span></h3><div class="genus-row">`;
+    for(const[name,desc] of data.items){
+      const count=entries.filter(e=>e.genus===name).length;
+      const thumb=latestThumbFor(name);
+      html+=`<button class="genus-tile ${count?"":"empty"}" data-genus="${name}" aria-pressed="${filterGenus===name}">
+        ${count?`<span class="count">${count}</span>`:""}
+        <span class="thumb" style="${thumb?`background-image:url('${thumb}')`:""}"></span>
+        <span class="gmeta"><span class="gname">${name}</span><span class="gdesc">${desc}</span></span></button>`;
+    }
+    html+=`</div></div>`;
+  }
+  $("#atlasMount").innerHTML=html;
+  $("#atlasMount").querySelectorAll(".genus-tile").forEach(t=>{
+    t.onclick=()=>{const g=t.dataset.genus;filterGenus=(filterGenus===g)?null:g;renderJournal();};
+  });
+}
+function renderGallery(){
+  let list=entries.slice();
+  if(filterGenus)list=list.filter(e=>e.genus===filterGenus);
+  if(query){const q=query.toLowerCase();list=list.filter(e=>(e.note||"").toLowerCase().includes(q)||e.genus.toLowerCase().includes(q)||(e.place||"").toLowerCase().includes(q));}
+  const mount=$("#galleryMount");
+  if(!list.length){
+    mount.innerHTML=`<div class="empty-state">${entries.length?"No sightings match that.":"<b>Your field journal is empty.</b><br>Tap “Add sighting” to log your first cloud — it'll be stamped with the sky's exact conditions right now."}</div>`;
+    return;
+  }
+  mount.innerHTML=`<div class="gallery">`+list.map(e=>{
+    const d=new Date(e.id);const ds=d.toLocaleDateString(undefined,{month:"short",day:"numeric"});
+    return `<div class="gcard" data-id="${e.id}"><img src="${e.img}" alt="${e.genus}" loading="lazy">
+      <div class="cap"><div class="g">${e.genus}</div><div class="m">${ds} · ${Math.round(e.cond.tot)}% cloud</div></div></div>`;
+  }).join("")+`</div>`;
+  mount.querySelectorAll(".gcard").forEach(c=>c.onclick=()=>openEntry(+c.dataset.id));
+}
+
+/* ---------- composer ---------- */
+async function openComposer(){
+  let imgData=null, chosen=null, cond=null, place=currentLoc.name, suggestion=null;
+  const admin=[currentLoc.admin1,currentLoc.country].filter(Boolean).join(", ");
+  const m=document.createElement("div");m.className="overlay";
+  m.innerHTML=`<div class="modal">
+    <button class="close" aria-label="Close">×</button>
+    <h2>New sighting</h2>
+    <div style="font-family:'IBM Plex Mono',monospace;font-size:11px;color:var(--muted)">${currentLoc.name}${admin?" · "+admin:""}</div>
+    <div class="field"><label>Photo</label>
+      <div class="dropzone" id="dz">Tap to add a cloud photo<input id="file" type="file" accept="image/*" capture="environment" hidden></div></div>
+    <div class="field"><label>Conditions now</label><div class="cond-preview" id="condBox">reading the sky…</div></div>
+    <div class="field"><label>Cloud genus <span style="text-transform:none;letter-spacing:0;color:var(--sun)">· suggestion in amber</span></label>
+      <div class="genus-pick" id="genusPick"></div></div>
+    <div class="field"><label>Field note</label><textarea id="note" placeholder="What did it look like? What was the light doing?"></textarea></div>
+    <button class="savebtn" id="save" disabled>Save sighting</button>
+  </div>`;
+  $("#modalMount").appendChild(m);
+  const close=()=>m.remove();
+  m.querySelector(".close").onclick=close;
+  m.onclick=e=>{if(e.target===m)close();};
+
+  const dz=m.querySelector("#dz"),file=m.querySelector("#file");
+  dz.onclick=()=>file.click();
+  file.onchange=async()=>{if(!file.files[0])return;
+    dz.innerHTML="processing…";
+    try{imgData=await resizeImage(file.files[0]);dz.innerHTML=`<img src="${imgData}" alt="preview">`;updateSave();}
+    catch(e){dz.textContent="Couldn't read that image — try another.";}};
+
+  const genusPick=m.querySelector("#genusPick");
+  function drawGenus(){genusPick.innerHTML=ALL_GENERA.map(g=>
+    `<button class="gp ${g===suggestion?"suggested":""}" data-g="${g}" aria-pressed="${g===chosen}">${g}</button>`).join("");
+    genusPick.querySelectorAll(".gp").forEach(b=>b.onclick=()=>{chosen=b.dataset.g;drawGenus();updateSave();});}
+  drawGenus();
+
+  function updateSave(){m.querySelector("#save").disabled=!(imgData&&chosen);}
+
+  // fetch live conditions to stamp
+  try{
+    const data=await getForecast(currentLoc);cond=condFrom(data);
+    const sIdx=sunsetIndexOf(data),sc=sIdx>=0?sunsetScore(data.hourly.cloud_cover_high[sIdx],data.hourly.cloud_cover_mid[sIdx],data.hourly.cloud_cover_low[sIdx],data.hourly.precipitation_probability?data.hourly.precipitation_probability[sIdx]:0):null;
+    cond.sunsetScore=sc;
+    suggestion=suggestGenus(cond);chosen=suggestion;drawGenus();updateSave();
+    m.querySelector("#condBox").innerHTML=
+      `${Math.round(cond.tot)}% cloud · ${coverWord(cond.tot)}<br>`+
+      `low ${Math.round(cond.low)}% · mid ${Math.round(cond.mid)}% · high ${Math.round(cond.hi)}%<br>`+
+      `${cond.temp.toFixed(0)}°C · dew ${cond.dew.toFixed(0)}°C · spread ${cond.spread}°C`+
+      `${cond.cape>500?` · CAPE ${Math.round(cond.cape)}`:""}`;
+  }catch(e){m.querySelector("#condBox").textContent="Couldn't fetch live conditions — you can still log the sighting.";
+    cond={tot:0,low:0,mid:0,hi:0,temp:0,dew:0,spread:0,cape:0,pp:0,vis:null,wind:null};
+    suggestion="Cumulus";drawGenus();}
+
+  m.querySelector("#save").onclick=async()=>{
+    const entry={id:Date.now(),place:currentLoc.name,lat:currentLoc.latitude,lon:currentLoc.longitude,
+      genus:chosen,note:m.querySelector("#note").value.trim(),img:imgData,cond};
+    await store.put(entry);
+    await loadEntries();close();renderJournal();
+  };
+}
+
+function openEntry(id){
+  const e=entries.find(x=>x.id===id);if(!e)return;
+  const d=new Date(e.id);const ds=d.toLocaleString(undefined,{weekday:"short",month:"short",day:"numeric",hour:"numeric",minute:"2-digit"});
+  const c=e.cond,scW=c.sunsetScore!=null?scoreWord(c.sunsetScore):null;
+  const m=document.createElement("div");m.className="overlay";
+  m.innerHTML=`<div class="modal">
+    <button class="close" aria-label="Close">×</button>
+    <h2>${e.genus}</h2>
+    <div style="font-family:'IBM Plex Mono',monospace;font-size:11px;color:var(--muted);margin-bottom:14px">${GENUS_DESC[e.genus]||""}</div>
+    <img class="detail-img" src="${e.img}" alt="${e.genus}">
+    ${e.note?`<p style="font-size:15px;color:var(--ink-soft);margin:14px 0 4px">${e.note.replace(/</g,"&lt;")}</p>`:""}
+    <div style="margin-top:14px">
+      <div class="detail-row"><span>Logged</span><span>${ds}</span></div>
+      <div class="detail-row"><span>Place</span><span>${e.place||"—"}</span></div>
+      <div class="detail-row"><span>Total cloud</span><span>${Math.round(c.tot)}% · ${coverWord(c.tot)}</span></div>
+      <div class="detail-row"><span>Low / mid / high</span><span>${Math.round(c.low)}% · ${Math.round(c.mid)}% · ${Math.round(c.hi)}%</span></div>
+      <div class="detail-row"><span>Temp / dew / spread</span><span>${c.temp.toFixed(0)}° · ${c.dew.toFixed(0)}° · ${c.spread}°</span></div>
+      ${c.cape?`<div class="detail-row"><span>Instability (CAPE)</span><span>${Math.round(c.cape)} J/kg</span></div>`:""}
+      ${c.vis!=null?`<div class="detail-row"><span>Visibility</span><span>${(c.vis/1000).toFixed(0)} km</span></div>`:""}
+      ${scW?`<div class="detail-row"><span>Sunset odds that day</span><span>${scW[0]} · ${c.sunsetScore}/100</span></div>`:""}
+    </div>
+    <button class="delbtn" id="del">Delete sighting</button>
+  </div>`;
+  $("#modalMount").appendChild(m);
+  const close=()=>m.remove();
+  m.querySelector(".close").onclick=close;m.onclick=ev=>{if(ev.target===m)close();};
+  m.querySelector("#del").onclick=async()=>{await store.del(e.id);await loadEntries();close();renderJournal();};
+}
+
+/* ---------- location + tabs ---------- */
+async function load(loc){
+  currentLoc=loc;
+  $("#placeName").textContent="— reading —";
+  $("#stage").innerHTML=`<div class="loading pulse">Reading the atmosphere over ${loc.name}…</div>`;
+  try{
+    const data=await getForecast(loc);currentOffset=data.utc_offset_seconds;
+    const admin=[loc.admin1,loc.country].filter(Boolean).join(", ");
+    $("#placeName").textContent=`${loc.name}${admin?" · "+admin:""}`;
+    $("#localNow").textContent=fmtLocalNow(data.utc_offset_seconds);
+    renderForecast(data);
+  }catch(e){$("#stage").innerHTML=`<div class="error">Couldn't reach the weather models. Check the connection and try again.</div>`;}
+}
+function showView(which){
+  const f=which==="forecast";
+  $("#tab-forecast").setAttribute("aria-selected",f);$("#tab-journal").setAttribute("aria-selected",!f);
+  $("#view-forecast").hidden=!f;$("#view-journal").hidden=f;
+  if(!f)renderJournal();
+}
+$("#tab-forecast").onclick=()=>showView("forecast");
+$("#tab-journal").onclick=()=>showView("journal");
+$("#addBtn").onclick=openComposer;
+$("#jq").addEventListener("input",e=>{query=e.target.value.trim();renderGallery();});
+
+// backup / restore — portable across devices and browsers
+$("#exportBtn").onclick=()=>{
+  if(!entries.length){alert("No sightings to back up yet.");return;}
+  const blob=new Blob([JSON.stringify({app:"sky-read",version:1,exported:new Date().toISOString(),entries},null,0)],{type:"application/json"});
+  const a=document.createElement("a");a.href=URL.createObjectURL(blob);
+  a.download=`sky-read-journal-${new Date().toISOString().slice(0,10)}.json`;
+  document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+};
+$("#importBtn").onclick=()=>$("#importFile").click();
+$("#importFile").onchange=async e=>{
+  const f=e.target.files[0];if(!f)return;
+  try{const obj=JSON.parse(await f.text());const list=Array.isArray(obj)?obj:(obj.entries||[]);
+    let n=0;for(const en of list){if(en&&en.id&&en.img){await store.put(en);n++;}}
+    await loadEntries();renderJournal();alert(`Restored ${n} sighting${n===1?"":"s"}.`);
+  }catch(err){alert("That doesn't look like a Sky Read backup file.");}
+  e.target.value="";
+};
+
+// place search
+let debounce;
+$("#q").addEventListener("input",e=>{clearTimeout(debounce);const v=e.target.value.trim();
+  if(v.length<2){$("#suggestList").innerHTML="";return;}
+  debounce=setTimeout(async()=>{const res=await geocode(v);if(!res.length){$("#suggestList").innerHTML="";return;}
+    $("#suggestList").innerHTML=`<div class="suggest-list">`+res.map((r,idx)=>{const sub=[r.admin1,r.country].filter(Boolean).join(", ");
+      return `<button data-idx="${idx}">${r.name}<span style="color:#7b8492"> — ${sub}</span></button>`;}).join("")+`</div>`;
+    $("#suggestList").querySelectorAll("button").forEach(b=>b.addEventListener("click",()=>{const r=res[+b.dataset.idx];
+      $("#q").value=r.name;$("#suggestList").innerHTML="";load(r);}));},260);});
+$("#go").addEventListener("click",async()=>{const v=$("#q").value.trim();if(!v)return;const res=await geocode(v);
+  if(res.length){$("#suggestList").innerHTML="";load(res[0]);}});
+$("#q").addEventListener("keydown",e=>{if(e.key==="Enter")$("#go").click();});
+document.addEventListener("click",e=>{if(!e.target.closest(".suggest"))$("#suggestList").innerHTML="";});
+
+(async()=>{await store.init();await loadEntries();load(PORTLAND);})();
+</script>
+</body>
+</html>
